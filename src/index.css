@@ -2,72 +2,372 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Deluxe board game: boxed games with coloured lids, laid out on a green table.
+   Flat colour and solid edges only, so phones paint it once and scroll freely. */
 :root {
   color-scheme: light;
-  --paper: #f4efe4;
-  --card: #fffdf7;
-  --ink: #23201c;
-  --dots: rgba(35, 32, 28, 0.13);
+  --table: #17503f;
+  --lattice: rgba(255, 255, 255, 0.055);
+  --card: #ffffff;
+  --inset: #eef1ea;
+  --ink: #1b1a22;
+  --soft: #55525e;
+  --line: #ccd2c6;
+  --edge: #b9c2b3;
+  --field: #ffffff;
+  --field-line: #7d857a;
+  --focus: #17608c;
+
+  /* same in both themes */
+  --night: #1b1a22;
+  --on-table: #f6fbf7;
+  --on-table-soft: #c6dcd1;
+  --plum: #6b2a62;
+  --plum-edge: #45173f;
+  --pond: #17608c;
+  --pond-edge: #0d3f5f;
+  --pumpkin: #b8440d;
+  --pumpkin-edge: #7d2b05;
+  --beet: #b01e3c;
+  --beet-edge: #760f25;
+  --leaf: #1c7a45;
+  --leaf-edge: #0f4f2b;
+  --corn: #ffc42e;
+  --corn-edge: #c28500;
+  --walnut: #6a3b1f;
+  --walnut-edge: #3f200d;
 }
 html.dark {
   color-scheme: dark;
-  --paper: #1c1b19;
-  --card: #262420;
-  --ink: #ece5d6;
-  --dots: rgba(236, 229, 214, 0.08);
+  --table: #0a1c17;
+  --lattice: rgba(255, 255, 255, 0.03);
+  --card: #18332c;
+  --inset: #0f251f;
+  --ink: #f7fbf8;
+  --soft: #bed3c9;
+  --line: #37574d;
+  --edge: #050f0c;
+  --field: #0c1f1a;
+  --field-line: #7b988d;
+  --focus: #ffc42e;
 }
 
 body {
   margin: 0;
-  font-family: 'Patrick Hand', 'Comic Sans MS', system-ui, sans-serif;
-  font-size: 17px;
-  /* static dot-grid notebook paper: painted once, never animated */
-  background-color: var(--paper);
-  background-image: radial-gradient(var(--dots) 1px, transparent 1.2px);
-  background-size: 22px 22px;
-  color: var(--ink);
   min-height: 100vh;
+  font-family: 'Figtree', 'Noto Sans Thai', system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink);
+  background-color: var(--table);
+  /* playing-card back: a static diamond lattice */
+  background-image: repeating-linear-gradient(45deg, var(--lattice) 0 1.5px, transparent 1.5px 20px),
+    repeating-linear-gradient(-45deg, var(--lattice) 0 1.5px, transparent 1.5px 20px);
+}
+h1, h2, h3, .font-display {
+  font-family: 'Caprasimo', 'Mitr', Georgia, serif;
+  font-weight: 400;
+  font-synthesis: none;
+  text-wrap: balance;
+}
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.on-table :focus-visible { outline-color: var(--corn); }
+
+@layer components {
+  /* thick card stock */
+  .box {
+    position: relative;
+    background: var(--card);
+    border-radius: 20px;
+    box-shadow: 0 6px 0 var(--edge);
+  }
+  html.dark .box { box-shadow: 0 0 0 1.5px var(--line), 0 7px 0 1px var(--edge); }
+
+  /* the box lid: solid colour with a printed keyline */
+  .box-lid {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 4.25rem;
+    padding: 0.75rem 1.1rem;
+    color: #fff;
+    background: var(--lid);
+    border-radius: 20px 20px 0 0;
+    border-bottom: 4px solid var(--lid-edge);
+    outline: 1.5px solid rgba(255, 255, 255, 0.28);
+    outline-offset: -7px;
+  }
+  .lid-plum { --lid: var(--plum); --lid-edge: var(--plum-edge); }
+  .lid-pond { --lid: var(--pond); --lid-edge: var(--pond-edge); }
+  .lid-pumpkin { --lid: var(--pumpkin); --lid-edge: var(--pumpkin-edge); }
+  .lid-beet { --lid: var(--beet); --lid-edge: var(--beet-edge); }
+  .lid-leaf { --lid: var(--leaf); --lid-edge: var(--leaf-edge); }
+  .lid-gold { --lid: var(--corn); --lid-edge: var(--corn-edge); }
+  .lid-gold .box-lid { color: #2a1b00; outline-color: rgba(42, 27, 0, 0.35); }
+
+  /* round playing piece that holds an emoji */
+  .token {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--night);
+    line-height: 1;
+    box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border-radius: 999px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.9375rem;
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    background: #fff;
+    color: var(--night);
+  }
+
+  /* recessed tray inside a box */
+  .tray {
+    background: var(--inset);
+    border-radius: 14px;
+  }
+
+  /* buttons are solid pieces that press down into the table */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    min-height: 2.9rem;
+    margin-bottom: 4px;
+    padding: 0.4rem 1.15rem;
+    border-radius: 13px;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    background: var(--b);
+    color: var(--t);
+    box-shadow: inset 0 2px 0 var(--hi, rgba(255, 255, 255, 0.28)), 0 4px 0 var(--e);
+    transition: transform 0.08s, box-shadow 0.08s, filter 0.12s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn:not(:disabled):hover { filter: brightness(1.06); }
+  .btn:not(:disabled):active {
+    transform: translateY(4px);
+    box-shadow: inset 0 2px 0 var(--hi, rgba(255, 255, 255, 0.28)), 0 0 0 var(--e);
+  }
+  .btn-corn { --b: var(--corn); --t: #2a1b00; --e: var(--corn-edge); --hi: rgba(255, 255, 255, 0.55); }
+  .btn-leaf { --b: var(--leaf); --t: #fff; --e: var(--leaf-edge); }
+  .btn-beet { --b: var(--beet); --t: #fff; --e: var(--beet-edge); }
+  .btn-plain { --b: var(--inset); --t: var(--ink); --e: var(--edge); --hi: transparent; border: 1.5px solid var(--line); }
+  .btn-table { --b: #2b6b57; --t: #fff; --e: #0a2a21; }
+  .btn:disabled {
+    background: var(--inset);
+    color: var(--soft);
+    border: 1.5px dashed var(--field-line);
+    box-shadow: none;
+    cursor: not-allowed;
+  }
+  .btn-square { width: 2.9rem; padding: 0; font-size: 1.35rem; }
+
+  .link {
+    min-height: 2.5rem;
+    padding: 0 0.5rem;
+    font-weight: 600;
+    color: var(--soft);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .link:hover { color: var(--ink); }
+
+  .field {
+    min-height: 2.9rem;
+    border: 2px solid var(--field-line);
+    border-radius: 12px;
+    background: var(--field);
+    color: var(--ink);
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+  .field::placeholder { color: var(--soft); opacity: 1; font-weight: 500; }
+  .field:focus { outline: 3px solid var(--focus); outline-offset: 0; border-color: transparent; }
+
+  /* one day in a month grid */
+  .day {
+    position: relative;
+    border-radius: 12px;
+    font-size: 1.125rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .day:hover { background: var(--inset); }
+  .day-today { box-shadow: inset 0 0 0 2px var(--field-line); }
+  .day[aria-pressed='true'] { background: var(--corn); color: #2a1b00; box-shadow: 0 3px 0 var(--corn-edge); }
+
+  /* gold admission ticket: solid stub, perforation, card below */
+  .ticket-stub {
+    padding: 1rem 1.1rem 1.15rem;
+    border-radius: 20px 20px 0 0;
+    background: var(--corn);
+    color: #2a1b00;
+    outline: 1.5px solid rgba(42, 27, 0, 0.35);
+    outline-offset: -7px;
+  }
+  .ticket-tear { position: relative; border-top: 3px dashed var(--line); }
+  .ticket-tear::before,
+  .ticket-tear::after {
+    content: '';
+    position: absolute;
+    top: -14px;
+    width: 13px;
+    height: 26px;
+    background: var(--table);
+  }
+  .ticket-tear::before { left: -2px; border-radius: 0 13px 13px 0; }
+  .ticket-tear::after { right: -2px; border-radius: 13px 0 0 13px; }
+  .letter-tile {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.8rem;
+    border-radius: 9px;
+    background: #fff;
+    color: var(--night);
+    font-size: 1.65rem;
+    box-shadow: 0 4px 0 #a87200;
+  }
 }
 
-h1, h2, h3 {
-  font-family: 'Patrick Hand', 'Comic Sans MS', sans-serif;
-  letter-spacing: 0.01em;
-}
+/* Thai stacks vowels and tone marks above and below the line, so it needs more room */
+html:lang(th) :is(h1, h2, h3, .font-display, .leading-tight, .leading-snug, .leading-none:not(.token)) { line-height: 1.4; }
+html:lang(th) .btn { line-height: 1.35; }
 
-/* hand-drawn card: wobbly corners, ink outline, hard offset shadow */
-.sketch {
+/* ---- full-screen games over the main page: Party Awards, Know Your Friend ---- */
+html:has([data-page]) { overflow: hidden; }
+.full-page {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  background: var(--table);
+}
+.full-page.hidden { display: none; }
+.page-plum { background: #24101f; }
+.page-pond { background: #10293c; }
+/* the controls, always in reach at the bottom */
+.page-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-top: auto;
+  padding: 0.7rem 0.9rem calc(0.7rem + env(safe-area-inset-bottom));
   background: var(--card);
-  border: 2px solid var(--ink);
-  border-radius: 18px 6px 16px 8px / 8px 16px 6px 18px;
-  box-shadow: 4px 4px 0 var(--ink);
+  color: var(--ink);
+  border-top: 3px solid var(--line);
 }
-.sketch-btn {
-  border: 2.5px solid var(--ink);
-  border-radius: 14px 5px 12px 6px / 6px 12px 5px 14px;
-  box-shadow: 3px 3px 0 var(--ink);
-  transition: transform 0.08s, box-shadow 0.08s;
+.notice {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  max-width: 34rem;
+  padding: 0.55rem 0.7rem 0.55rem 0.9rem;
+  border-radius: 16px;
+  background: var(--corn);
+  color: #2a1b00;
+  box-shadow: 0 5px 0 var(--corn-edge), 0 0 0 2px #2a1b00;
 }
-.sketch-btn:not(:disabled):hover {
-  transform: translate(-1px, -1px) rotate(-0.6deg);
-  box-shadow: 4px 4px 0 var(--ink);
-}
-.sketch-btn:not(:disabled):active {
-  transform: translate(3px, 3px);
-  box-shadow: 0 0 0 var(--ink);
-}
-/* bold marker fills for buttons */
-.btn-red { background: #f0503c; color: #fff; }
-.btn-blue { background: #2f7de1; color: #fff; }
-.btn-green { background: #1fa65a; color: #fff; }
-.btn-purple { background: #8b5cf6; color: #fff; }
-.btn-yellow { background: #ffc83d; color: #23201c; }
-.btn-ink { background: var(--ink); color: var(--paper); }
+/* something you can switch on: gold when it is */
+.pick { background: var(--inset); color: var(--ink); border: 2px solid var(--line); }
+.pick:hover { border-color: var(--field-line); }
+.pick-hint { color: var(--soft); }
+.pick[aria-pressed='true'] { background: var(--corn); color: #2a1b00; border-color: var(--corn-edge); }
+.pick[aria-pressed='true'] .pick-hint { color: #4d3500; }
 
-/* highlighter stroke behind headings */
-.marker {
-  background: linear-gradient(transparent 58%, #fde68a 58%, #fde68a 92%, transparent 92%);
-  padding: 0 0.15em;
+.stage {
+  position: relative;
+  overflow: hidden;
+  min-height: clamp(15rem, 44dvh, 26rem);
+  border: 8px solid var(--corn-edge);
+  border-radius: 20px 20px 10px 10px;
+  background: #3b1a35;
 }
-html.dark .marker {
-  background: linear-gradient(transparent 58%, rgba(234, 179, 8, 0.45) 58%, rgba(234, 179, 8, 0.45) 92%, transparent 92%);
+.stage-icon { font-size: clamp(2.6rem, 9dvh, 4.5rem); }
+.stage-light { position: absolute; inset: 0; background: rgba(255, 236, 170, 0.2); clip-path: polygon(40% 0, 60% 0, 92% 100%, 8% 100%); }
+.stage-podium {
+  display: grid;
+  place-items: center;
+  width: min(80%, 17rem);
+  min-height: 3rem;
+  border-radius: 10px 10px 0 0;
+  background: var(--corn);
+  color: #2a1b00;
+  border-top: 6px solid #ffe08a;
+}
+.stage-curtain {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 51%;
+  background: repeating-linear-gradient(90deg, var(--beet) 0 20px, #94162f 20px 28px, var(--beet-edge) 28px 32px);
+  transition: transform 1s cubic-bezier(0.6, 0, 0.25, 1);
+}
+.stage-left { left: 0; }
+.stage-right { right: 0; }
+.stage[data-open] .stage-left { transform: translateX(-90%); }
+.stage[data-open] .stage-right { transform: translateX(90%); }
+.stage-valance {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34px;
+  background: radial-gradient(ellipse 24px 30px at 50% 0, var(--beet-edge) 97%, transparent 100%) 50% 0 / 44px 34px;
+}
+
+/* popups */
+.qr-dialog::backdrop, .sheet::backdrop { background: rgba(3, 12, 9, 0.72); }
+.qr-dialog[open] { animation: pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+@keyframes pop {
+  from { transform: scale(0.92); opacity: 0; }
+}
+
+/* Sheet: bottom sheet on phones, centered popup from 640px up */
+html:has(dialog[open]) { overflow: hidden; }
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 28rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  overflow: visible;
+}
+.sheet[open] { animation: sheet-up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.sheet-body {
+  display: flex;
+  flex-direction: column;
+  max-height: 88dvh;
+  background: var(--card);
+  border-radius: 24px 24px 0 0;
+  /* card continues below the edge while the sheet is being dragged up */
+  box-shadow: 0 60px 0 var(--card);
+}
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (min-width: 640px) {
+  .sheet { inset: 0; margin: auto; height: fit-content; }
+  .sheet[open] { animation-name: pop; }
+  .sheet-body { border-radius: 20px; box-shadow: 0 6px 0 var(--edge); }
 }

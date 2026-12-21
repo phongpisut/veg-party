@@ -1,101 +1,4 @@
-import type { Duck, RaceDuck, WheelItem } from './types'
-
-export const DURATION = 10 // race length in seconds
-
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
-const easeInOut = (u: number) => u * u * (3 - 2 * u) // smoothstep
-export const randomSpeed = (lo: number, hi: number) => lo + Math.random() * (hi - lo)
-
-export function makeDuck(id: string, name: string, taint = false): Duck {
-  return {
-    id,
-    name,
-    taint,
-    base: randomSpeed(0.85, 1.05),
-    s0: randomSpeed(0.25, 1.35),
-    s1: randomSpeed(0.25, 1.55),
-  }
-}
-
-// Each duck carries its own SPEED CONDITION: start speed, end speed and a
-// base strength. These are the only values broadcast; every client integrates
-// the exact same curve from the same start time, so positions match without
-// ever sending them over the wire.
-export function duckLabel(d: Duck): { label: string; color: string; desc: string } {
-  const ratio = d.s1 / d.s0
-  const avg = (d.s0 + d.s1) / 2
-  if (ratio >= 1.4)
-    return { label: 'Rocket Finish', color: '#a78bfa', desc: 'slow out of the gate, rockets home' }
-  if (ratio <= 0.72)
-    return { label: 'Fast Start', color: '#f472b6', desc: 'blasts off, fades at the end' }
-  if (avg >= 1.0)
-    return { label: 'Steady', color: '#34d399', desc: 'consistent high speed' }
-  if (avg <= 0.62)
-    return { label: 'Slowpoke', color: '#94a3b8', desc: 'in no hurry' }
-  return { label: 'Cruiser', color: '#38bdf8', desc: 'middle of the pack pace' }
-}
-
-// Distinct color per duck, assigned by its position in the race (evenly
-// spaced hues) so ducks A, B, C, D each get a clearly different color.
-// Used for the line under the duck and the label background instead of its
-// speed condition.
-export function duckColor(i: number, total?: number): string {
-  const n = Math.max(1, total || 1)
-  const hue = Math.round((360 / n) * i)
-  return `hsl(${hue} 70% 55%)`
-}
-
-export function speedAt(d: Duck, t: number): number {
-  const u = clamp01(t / DURATION)
-  return d.base * (d.s0 + (d.s1 - d.s0) * easeInOut(u))
-}
-
-const STEPS = DURATION * 100
-
-export function buildPositions(d: Duck): number[] {
-  const dt = DURATION / STEPS
-  const pos = [0]
-  let p = 0
-  let prev = speedAt(d, 0)
-  for (let i = 1; i <= STEPS; i++) {
-    const t = i * dt
-    const sp = speedAt(d, t)
-    p += ((prev + sp) / 2) * dt
-    prev = sp
-    pos.push(p)
-  }
-  return pos
-}
-
-export function buildRaceTables(ducks: Duck[]): { tables: Record<string, number[]>; finish: number } {
-  const tables: Record<string, number[]> = {}
-  let finish = 0
-  for (const d of ducks) {
-    const tabs = buildPositions(d)
-    tables[d.id] = tabs
-    if (tabs[tabs.length - 1] > finish) finish = tabs[tabs.length - 1]
-  }
-  return { tables, finish }
-}
-
-export function positionAt(d: Duck, tables: Record<string, number[]>, finish: number, elapsed: number): number {
-  // buildPositions advances 0.01s per step (DURATION/STEPS), so index = elapsed*100.
-  const steps = Math.min(STEPS, Math.max(0, Math.floor(elapsed * 100)))
-  const raw = tables[d.id]?.[steps] ?? 0
-  return Math.min(100, (raw / finish) * 100)
-}
-
-export function speedNow(d: Duck, elapsed: number): number {
-  return speedAt(d, Math.max(0, Math.min(DURATION, elapsed)))
-}
-
-// Deterministic winner + ranking from the shared speed conditions.
-export function raceResult(ducks: Duck[]): { winner: RaceDuck; ranking: RaceDuck[]; max: number } {
-  const finals: RaceDuck[] = ducks.map((d) => ({ ...d, final: buildPositions(d).at(-1) as number }))
-  finals.sort((a, b) => b.final - a.final)
-  const max = finals[0].final
-  return { winner: finals[0], ranking: finals, max }
-}
+import type { LogEvent, VoteState, WheelGame, WheelItem } from './types'
 
 // Deterministic wheel target from a nostr event id so every client lands on the same segment.
 export function segmentFromId(id: string, n: number): number {
@@ -120,4 +23,66 @@ export const DEFAULT_WHEEL: WheelItem[] = [
   { label: '💎 Gem', color: '#2dd4bf' },
 ]
 
-export const randomWheelColor = (): string => `hsl(${Math.floor(Math.random() * 360)} 70% 55%)`
+const SPARE_COLORS = ['#34d399', '#f472b6', '#fbbf24', '#38bdf8', '#fb7185', '#a78bfa', '#a3e635', '#2dd4bf']
+export const randomWheelColor = () => SPARE_COLORS[Math.floor(Math.random() * SPARE_COLORS.length)]
+
+export const MAX_PRIZES = 24
+export const MAX_COUNT = 99
+
+// prize lists come from other people's browsers, so check them before drawing anything
+function cleanItems(raw: unknown): WheelItem[] | null {
+  if (!Array.isArray(raw) || raw.length < 2) return null
+  return raw.slice(0, MAX_PRIZES).map((it) => {
+    const count = Math.floor(Number(it?.count))
+    return {
+      label: String(it?.label ?? '').slice(0, 40),
+      color: /^(#[0-9a-f]{3,8}|hsl\([\d .%]+\))$/i.test(it?.color) ? it.color : '#a78bfa',
+      ...(count >= 1 && { count: Math.min(MAX_COUNT, count) }),
+    }
+  })
+}
+
+const inStock = (left: number[]) => left.map((_, i) => i).filter((i) => left[i] > 0)
+
+// Every client replays the same list of spins and prize changes, in the same order,
+// so they all agree on who won what and how many of each prize are left.
+export function foldWheel(events: LogEvent[]): WheelGame {
+  const fill = (items: WheelItem[]) => items.map((it) => it.count ?? Infinity)
+  const g: WheelGame = { items: DEFAULT_WHEEL, left: fill(DEFAULT_WHEEL), slots: DEFAULT_WHEEL.map((_, i) => i), rotation: 0, spins: [] }
+  for (const { id, live, body } of [...events].sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))) {
+    if (body.type === 'wheel_set') {
+      const items = cleanItems(body.items)
+      if (!items) continue
+      g.items = items
+      g.left = fill(items)
+      g.slots = inStock(g.left)
+      continue
+    }
+    const slots = inStock(g.left)
+    if (!slots.length) continue // everything has been won
+    const at = segmentFromId(id, slots.length)
+    // turn on from the current angle until this slice's middle is under the pointer
+    const target = (360 - ((at + 0.5) / slots.length) * 360) % 360
+    g.rotation += 1440 + target - (g.rotation % 360)
+    const index = slots[at]
+    g.spins.push({ id, live, name: String(body.name ?? ''), emoji: String(body.emoji ?? ''), prize: g.items[index].label, index, slots, before: g.left })
+    g.left = g.left.map((v, i) => (i === index ? v - 1 : v))
+    g.slots = slots // a prize that just ran out leaves the wheel at the next spin
+  }
+  return g
+}
+
+/** The latest vote, replayed in order so every screen and every late joiner agrees. */
+export function foldVote(events: LogEvent[]): VoteState {
+  let v: VoteState = { poll: null, votes: new Map(), closed: false, anonymous: false }
+  for (const { pubkey, body: b } of [...events].sort((x, y) => x.ts - y.ts || (x.id < y.id ? -1 : 1))) {
+    if (b.type === 'poll_create') {
+      if (Array.isArray(b.topics)) v = { poll: b, votes: new Map(), closed: false, anonymous: !!b.anonymous }
+    } else if (!v.poll || v.poll.pollId !== b.pollId) continue
+    else if (b.type === 'poll_vote') {
+      if (!v.closed) v.votes.set(pubkey, b.topic)
+    } else if (b.type === 'poll_close') v.closed = true
+    else if (b.type === 'poll_toggle_anonymous') v.anonymous = !!b.anonymous
+  }
+  return v
+}

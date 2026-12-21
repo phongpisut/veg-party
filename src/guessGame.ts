@@ -10,6 +10,12 @@ export function targetOf(g: GuessGame, writerId: string): Seat | null {
   return i < 0 ? null : g.seats[(i + 1) % g.seats.length]
 }
 
+const toSeat = (id: unknown, name: unknown, emoji: unknown): Seat => ({
+  id: String(id),
+  name: String(name ?? '').slice(0, 20),
+  emoji: String(emoji ?? '🙂'),
+})
+
 function advance(g: GuessGame, solved: boolean) {
   const n = g.seats.length
   if (solved) {
@@ -33,6 +39,11 @@ function advance(g: GuessGame, solved: boolean) {
 // same game state, so nothing but the actions ever goes over the wire.
 export function foldGuess(events: GuessEvent[]): GuessGame | null {
   const sorted = [...events].sort((a, b) => a.body.ts - b.body.ts || (a.id < b.id ? -1 : 1))
+  // a correct guess beats a host skip of the same turn, whichever was sent first
+  const guessKey = (gameId: string, turn: number, id: string) => `${gameId}/${turn}/${id}`
+  const guessed = new Set(
+    events.filter((e) => e.body.act === 'solved').map((e) => guessKey(e.body.gameId, e.body.turn, e.pubkey)),
+  )
   let g: GuessGame | null = null
   for (const { pubkey, body: b } of sorted) {
     if (b.act === 'create') {
@@ -62,13 +73,17 @@ export function foldGuess(events: GuessEvent[]): GuessGame | null {
         break
       case 'sit':
         if (g.phase === 'lobby' && !g.seats.some((s) => s.id === pubkey))
-          g.seats.push({ id: pubkey, name: String(b.name ?? '').slice(0, 20), emoji: String(b.emoji ?? '🙂') })
+          g.seats.push(toSeat(pubkey, b.name, b.emoji))
         break
       case 'stand':
         if (g.phase === 'lobby') g.seats = g.seats.filter((s) => s.id !== pubkey)
         break
       case 'start':
-        if (isHost && g.phase === 'lobby' && g.seats.length >= 2) g.phase = 'writing'
+        if (isHost && g.phase === 'lobby') {
+          // the host's seat list is final: a late "sit" must not shift who writes for whom
+          if (Array.isArray(b.seats)) g.seats = b.seats.map((s: any) => toSeat(s?.id, s?.name, s?.emoji))
+          if (g.seats.length >= 2) g.phase = 'writing'
+        }
         break
       case 'name': {
         const name = String(b.name ?? '').trim().slice(0, 40)
@@ -81,7 +96,7 @@ export function foldGuess(events: GuessEvent[]): GuessGame | null {
       case 'end_turn':
       case 'solved':
         if (g.phase === 'playing' && b.turn === g.turn && (pubkey === g.seats[g.current].id || isHost))
-          advance(g, b.act === 'solved')
+          advance(g, b.act === 'solved' || guessed.has(guessKey(g.gameId, g.turn, g.seats[g.current].id)))
         break
       case 'close':
         if (isHost || g.phase === 'done' || b.ts - g.lastTs >= STALE_MS) g = null

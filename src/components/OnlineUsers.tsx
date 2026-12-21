@@ -1,36 +1,33 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { GlowCard } from './ui'
+import { myPubkey } from '../nostr'
 import type { User } from '../types'
+import { t } from '../i18n'
 
 export default function OnlineUsers({ users }: { users: Map<string, User> }) {
   const list = [...users.values()]
   return (
-    <GlowCard className="p-4">
-      <h3 className="text-lg">
-        <span className="marker">👋 Online · {list.length}</span>
-      </h3>
-      <div className="mt-3 space-y-2">
-        {list.length === 0 && <p className="text-sm text-slate-500">Nobody here yet…</p>}
+    <section className="box p-4 sm:p-5">
+      <h2 className="text-xl">{t('Online · {n}', { n: list.length })}</h2>
+      {list.length === 0 && <p className="mt-2 text-soft">{t('Nobody here yet. Send the invite link!')}</p>}
+      <ul className="mt-3 flex flex-wrap gap-2">
         <AnimatePresence initial={false}>
           {list.map((u) => (
-            <motion.div
+            <motion.li
               key={u.id}
               layout
-              initial={{ opacity: 0, x: 40, scale: 0.8 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: -40, scale: 0.8 }}
+              initial={{ opacity: 0, scale: 0.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.6 }}
               transition={{ type: 'spring', stiffness: 300, damping: 22 }}
-              className="flex items-center gap-2 rounded-xl px-2 py-1 transition-colors hover:bg-[#fde68a]/40"
+              className="flex max-w-full items-center gap-2 rounded-full bg-inset py-1.5 pl-1.5 pr-3.5"
             >
-              <motion.span className="text-xl" whileHover={{ rotate: [0, -20, 20, 0], scale: 1.3 }}>
-                {u.emoji}
-              </motion.span>
-              <span className="truncate">{u.name}</span>
-              <span className="ml-auto h-2.5 w-2.5 rounded-full border-2 border-[color:var(--ink)] bg-[#1fa65a]" />
-            </motion.div>
+              <span className="token h-8 w-8 text-lg">{u.emoji}</span>
+              <span className="truncate font-bold">{u.name}</span>
+              {u.id === myPubkey && <span className="text-sm text-soft">{t('you')}</span>}
+            </motion.li>
           ))}
         </AnimatePresence>
-      </div>
-    </GlowCard>
+      </ul>
+    </section>
   )
 }

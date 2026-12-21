@@ -1,18 +1,10 @@
 import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { GlowCard, GradientText, ShimmerButton } from './ui'
+import { Button } from './ui'
 import { publish, on as onNostr } from '../nostr'
+import { isoDate, monthCells, monthName, weekdays } from '../dates'
 import type { NoteMap } from '../types'
-
-const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']
-const MONTHS = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-]
-
-function key(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+import { t } from '../i18n'
 
 function sameDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
@@ -26,7 +18,7 @@ export default function Calendar() {
   const [view, setView] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [selected, setSelected] = useState<Date>(today)
   const [notes, setNotes] = useState<NoteMap>(loadNotes)
-  const [draft, setDraft] = useState('')
+  const [edited, setEdited] = useState<string | null>(null) // null = untouched, so friends' notes show up live
   const [saved, setSaved] = useState(false)
 
   // persist to localStorage whenever notes change
@@ -38,86 +30,63 @@ export default function Calendar() {
   useEffect(() => {
     const off = onNostr('note_set', (ev) => {
       const { date, text } = ev.body
-      const ts = ev.created_at
+      const ts = ev.body.ts / 1000 || ev.created_at
       setNotes((prev) => {
         const cur = prev[date]
         if (cur && ts < cur.ts) return prev // incoming is older, keep mine
-        const next: NoteMap = { ...prev }
-        if (text) next[date] = { text, ts }
-        else delete next[date]
-        return next
+        // a deleted note stays as an empty one, so an older copy arriving late can't bring it back
+        return { ...prev, [date]: { text, ts } }
       })
     })
     return off
   }, [])
 
-  const selKey = key(selected)
+  const selKey = isoDate(selected)
   const selText = notes[selKey]?.text || ''
+  const draft = edited ?? selText
 
   function openDay(d: Date) {
     setSelected(d)
-    setDraft(notes[key(d)]?.text || '')
+    setEdited(null)
     setSaved(false)
   }
 
-  function saveNote() {
-    const ts = Math.floor(Date.now() / 1000)
-    const text = draft.trim()
-    const next: NoteMap = { ...notes }
-    if (text) next[selKey] = { text, ts }
-    else delete next[selKey]
-    // back up to localStorage FIRST, then broadcast so a failed relay never
-    // loses the note
-    localStorage.setItem('drp_notes', JSON.stringify(next))
-    setNotes(next)
-    publish('note_set', { date: selKey, text })
+  function saveNote(value: string) {
+    // never below the note it replaces, whose writer's clock may be ahead of ours
+    const ts = Math.max(Date.now(), (notes[selKey]?.ts ?? 0) * 1000 + 1)
+    publish('note_set', { date: selKey, text: value.trim(), ts })
+    setEdited(null)
     setSaved(true)
   }
 
   const year = view.getFullYear()
   const month = view.getMonth()
-  const first = new Date(year, month, 1)
-  const daysInMonth = new Date(year, month + 1, 0).getDate()
-  const cells: (Date | null)[] = []
-  const leading = first.getDay()
-  for (let i = 0; i < leading; i++) cells.push(null)
-  for (let d = 1; d <= daysInMonth; d++) cells.push(new Date(year, month, d))
-  while (cells.length % 7 !== 0) cells.push(null)
+  const cells = monthCells(year, month)
 
   const shim = (dir: number) => setView(new Date(year, month + dir, 1))
 
   return (
-    <GlowCard className="p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold">
-          <GradientText>📅 Party Calendar</GradientText>
-        </h2>
-        <span className="text-[11px] text-slate-500 dark:text-slate-400">synced via Nostr · saved here</span>
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 className="text-2xl">{t('Party calendar')}</h2>
+        <span className="text-sm text-soft">{t('Notes are shared with the room')}</span>
       </div>
 
-      <div className="mt-4 flex items-center justify-between">
-        <button
-          onClick={() => shim(-1)}
-          className="rounded-lg border border-slate-300 bg-white/70 px-3 py-1 text-sm hover:bg-white dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15"
-        >
+      <div className="mt-3 flex items-center justify-between">
+        <Button tone="plain" className="btn-square" onClick={() => shim(-1)} aria-label={t('Previous month')}>
           ‹
-        </button>
-        <div className="text-lg font-bold capitalize">
-          {MONTHS[month]} {year}
+        </Button>
+        <div className="text-xl font-extrabold" aria-live="polite">
+          {monthName(month)} {year}
         </div>
-        <button
-          onClick={() => shim(1)}
-          className="rounded-lg border border-slate-300 bg-white/70 px-3 py-1 text-sm hover:bg-white dark:border-white/15 dark:bg-white/10 dark:hover:bg-white/15"
-        >
+        <Button tone="plain" className="btn-square" onClick={() => shim(1)} aria-label={t('Next month')}>
           ›
-        </button>
+        </Button>
       </div>
 
-      <div className="mt-3 grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-        {WEEKDAYS.map((w) => (
-          <div key={w} className="py-1">
-            {w}
-          </div>
+      <div className="mt-2 grid grid-cols-7 gap-1 text-center text-sm font-bold text-soft">
+        {weekdays().map((w) => (
+          <div key={w}>{w}</div>
         ))}
       </div>
 
@@ -128,77 +97,51 @@ export default function Calendar() {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.12 }}
-          className="mt-1 grid grid-cols-7 gap-1"
+          className="mt-1 grid auto-rows-[2.75rem] grid-cols-7 gap-1"
         >
           {cells.map((d, i) => {
             if (!d) return <div key={'b' + i} />
-            const k = key(d)
-            const hasNote = !!notes[k]
-            const isToday = sameDay(d, today)
-            const isSel = sameDay(d, selected)
+            const k = isoDate(d)
             return (
               <button
                 key={k}
                 onClick={() => openDay(d)}
-                className={`relative aspect-square rounded-xl text-sm font-medium transition ${
-                  isSel
-                    ? 'btn-red ring-2 ring-[color:var(--ink)]'
-                    : 'border border-slate-200 bg-white/60 hover:bg-white dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10'
-                }`}
+                aria-pressed={sameDay(d, selected)}
+                aria-label={`${d.getDate()} ${monthName(month)} ${year}${notes[k]?.text ? t(', has a note') : ''}`}
+                className={`day ${sameDay(d, today) ? 'day-today' : ''}`}
               >
-                <span className={isToday && !isSel ? 'font-bold text-sky-600 dark:text-sky-300' : ''}>{d.getDate()}</span>
-                {hasNote && (
-                  <span
-                    className={`absolute bottom-1 left-1/2 h-1.5 w-1.5 -translate-x-1/2 rounded-full ${
-                      isSel ? 'bg-white' : 'bg-amber-400'
-                    }`}
-                  />
-                )}
+                {d.getDate()}
+                {notes[k]?.text && <span data-note className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border-2 border-white bg-beet" />}
               </button>
             )
           })}
         </motion.div>
       </AnimatePresence>
 
-      <div className="mt-5 rounded-xl border border-slate-200 bg-white/60 p-3 dark:border-white/10 dark:bg-white/5">
-        <div className="text-sm font-semibold">
-          Note for{' '}
-          <span className="text-sky-600 dark:text-sky-300">
-            {MONTHS[selected.getMonth()]} {selected.getDate()}, {selected.getFullYear()}
-          </span>
-        </div>
-        <textarea
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value)
-            setSaved(false)
-          }}
-          rows={3}
-          placeholder="Write a note for this day… (shared with everyone on the relay)"
-          className="mt-2 w-full resize-none rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-sky-400 focus:outline-none dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-slate-500"
-        />
-        <div className="mt-2 flex items-center justify-between">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {saved ? '✓ Saved + synced' : selText && draft !== selText ? 'Unsaved changes' : selText ? 'Saved + synced' : ''}
-          </span>
-          <div className="flex gap-2">
-            {selText && (
-              <button
-                onClick={() => {
-                  setDraft('')
-                  saveNote()
-                }}
-                className="rounded-lg border border-red-300/50 px-3 py-1.5 text-xs font-semibold text-red-500 hover:bg-red-500/10 dark:border-red-400/30"
-              >
-                Delete
-              </button>
-            )}
-            <ShimmerButton onClick={saveNote} className="!px-4 !py-1.5 !text-xs">
-              Save Note
-            </ShimmerButton>
-          </div>
+      <div className="tray mt-4 p-3">
+        <label className="block font-bold">
+          {selected.getDate()} {monthName(selected.getMonth())} {selected.getFullYear()}
+          <textarea
+            value={draft}
+            onChange={(e) => {
+              setEdited(e.target.value)
+              setSaved(false)
+            }}
+            rows={2}
+            placeholder={t('Write a note for this day')}
+            className="field mt-1.5 w-full resize-none px-3 py-2"
+          />
+        </label>
+        <div className="mt-2 flex items-center gap-2">
+          <span className="mr-auto whitespace-nowrap text-sm text-soft">{saved ? t('✓ Saved') : draft !== selText ? t('Not saved yet') : ''}</span>
+          {selText && (
+            <Button tone="plain" onClick={() => saveNote('')}>
+              {t('Delete')}
+            </Button>
+          )}
+          <Button onClick={() => saveNote(draft)}>{t('Save')}</Button>
         </div>
       </div>
-    </GlowCard>
+    </div>
   )
 }

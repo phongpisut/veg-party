@@ -1,34 +1,30 @@
 // Shared domain types for the Party Tools app.
 
-export interface Duck {
-  id: string
-  name: string
-  taint?: boolean
-  base: number
-  s0: number
-  s1: number
-}
-
-export interface RaceDuck extends Duck {
-  final: number
-}
-
-export type RaceStatus = 'idle' | 'lobby' | 'racing' | 'finished'
-
 export interface Race {
-  status: RaceStatus
+  status: 'idle' | 'lobby' | 'racing'
   raceId: string | null
   hostId: string | null
   hostName: string
-  ducks: Duck[]
+  names: string[]
+  seed: string // decides everything that happens in the race
   startAt: number
-  endAt: number
-  ranking: RaceDuck[] | null
+  mismatch?: boolean // the host's page runs a different version of the race rules
 }
 
 export interface WheelItem {
   label: string
   color: string
+  count?: number // how many times it can be won; no count means no limit
+}
+
+// one stored action; games replay these in ts order
+export interface LogEvent {
+  id: string
+  pubkey: string
+  ts: number
+  live: boolean // happened while we were watching
+  at: number // when it happened, on this device's clock
+  body: any
 }
 
 export interface WheelSpin {
@@ -36,6 +32,18 @@ export interface WheelSpin {
   name: string
   emoji: string
   live: boolean
+  prize: string
+  index: number // which prize, as an index into the wheel's items
+  slots: number[] // the prizes that were on the wheel for this spin
+  before: number[] // how many of each prize were left going in
+}
+
+export interface WheelGame {
+  items: WheelItem[]
+  left: number[] // same order as items; Infinity means no limit
+  slots: number[] // the prizes drawn on the wheel right now
+  rotation: number
+  spins: WheelSpin[]
 }
 
 export interface User {

@@ -1,5 +1,6 @@
 import { useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
+import type { Key } from '../i18n'
 
 // Shared pieces of the board-game look. Styles live in index.css.
 
@@ -40,7 +41,14 @@ export function Button({
 }
 
 // faces to play as
-export const EMOJIS = ['🦆', '🐸', '🐢', '🦊', '🐻', '🐧', '🦋', '🐳', '🦄', '🐯', '🐙', '🐝', '🐬', '🦜', '🐹', '🐺']
+// Kept to emoji from 2020 or earlier, so older phones don't show an empty box
+export const PIECES: { icon: string; label: Key; emojis: string[] }[] = [
+  { icon: '🐻', label: 'Animals', emojis: ['🦆', '🐸', '🐢', '🦊', '🐻', '🐧', '🦋', '🐳', '🦄', '🐯', '🐙', '🐝', '🐬', '🦜', '🐹', '🐺'] },
+  { icon: '🤖', label: 'Characters', emojis: ['👻', '🤖', '👽', '🤡', '🧙', '🧛', '🧟', '🥷', '🦸', '👸', '🤴', '🧜', '🧚', '🎅', '🧑‍🚀', '🧑‍🍳'] },
+  { icon: '🌸', label: 'Flowers', emojis: ['🌸', '🌹', '🌻', '🌺', '🌷', '🌼', '💐', '🥀', '🏵️', '🍀', '🌵', '🌿', '🍁', '🍃', '🌴', '🌾'] },
+  { icon: '🥕', label: 'Vegetables', emojis: ['🥕', '🥦', '🌽', '🍆', '🥑', '🍅', '🥬', '🥒', '🌶️', '🧄', '🧅', '🥔', '🍠', '🎃', '🍄', '🥜'] },
+]
+export const EMOJIS = PIECES.flatMap((g) => g.emojis)
 
 /** One-off confetti, centred in the nearest positioned parent. */
 export function Burst() {

@@ -15,6 +15,7 @@ import AwardsPage, { AwardsCard, awardsNotice } from './components/Awards'
 import FriendsPage, { FriendsCard, friendsNotice } from './components/Friends'
 import { Notices } from './components/FullPage'
 import LangToggle from './components/LangToggle'
+import ProfileForm from './components/ProfileForm'
 import { Button } from './components/ui'
 import * as nostr from './nostr'
 import { foldVote, foldWheel } from './gameState'
@@ -22,6 +23,7 @@ import { COUNTDOWN_MS, MAX_DUCKS, RACE_VERSION } from './duckRace'
 import { foldGuess } from './guessGame'
 import { foldAwards } from './awards'
 import { foldFriends } from './friends'
+import { nameAwards, nameFriends, nameGuess, nameRace, nameVote, nameWheel, type People } from './people'
 import { t, useLang } from './i18n'
 import type { Race, User, WheelItem, LogEvent, Toast, Me, NostrPayload, GuessEvent } from './types'
 
@@ -40,26 +42,30 @@ export default function App() {
   useLang()
   const [me, setMe] = useState<Me | null>(() => JSON.parse(localStorage.getItem('drp_user') || 'null') as Me | null)
   const [users, setUsers] = useState<Map<string, User>>(new Map())
-  const [race, setRace] = useState<Race>(EMPTY_RACE)
+  const [people, setPeople] = useState<People>(new Map())
+  const known = useRef(new Map<string, { name: string; emoji: string; at: number }>()) // the same, always current, with when they said so
+  const [raceRaw, setRace] = useState<Race>(EMPTY_RACE)
+  const race = useMemo(() => nameRace(raceRaw, people), [raceRaw, people])
   const [wheelEvents, setWheelEvents] = useState<LogEvent[]>([])
-  const wheel = useMemo(() => foldWheel(wheelEvents), [wheelEvents])
+  const wheel = useMemo(() => nameWheel(foldWheel(wheelEvents), people), [wheelEvents, people])
   const [toasts, setToasts] = useState<Toast[]>([])
   const [guessEvents, setGuessEvents] = useState<GuessEvent[]>([])
-  const guess = useMemo(() => foldGuess(guessEvents), [guessEvents])
+  const guess = useMemo(() => nameGuess(foldGuess(guessEvents), people), [guessEvents, people])
   const [awardEvents, setAwardEvents] = useState<LogEvent[]>([])
-  const awards = useMemo(() => foldAwards(awardEvents), [awardEvents])
+  const awards = useMemo(() => nameAwards(foldAwards(awardEvents), people), [awardEvents, people])
   const [friendEvents, setFriendEvents] = useState<LogEvent[]>([])
-  const friends = useMemo(() => foldFriends(friendEvents), [friendEvents])
+  const friends = useMemo(() => nameFriends(foldFriends(friendEvents), people), [friendEvents, people])
   // full-screen games sit in browser history, so the phone's back button closes them too
   const [page, setPage] = useState<Page>(() => history.state?.page ?? '')
   const [voteEvents, setVoteEvents] = useState<LogEvent[]>([])
-  const vote = useMemo(() => foldVote(voteEvents), [voteEvents])
+  const vote = useMemo(() => nameVote(foldVote(voteEvents), people), [voteEvents, people])
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     const saved = localStorage.getItem('drp_theme')
     if (saved === 'dark' || saved === 'light') return saved
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   })
   const calendar = useRef<HTMLDialogElement>(null)
+  const profile = useRef<HTMLDialogElement>(null)
   const seen = useRef(new Set<string>())
   const backfill = useRef(true) // true until the initial relay backlog has been replayed
   const raceStamp = useRef(0) // created_at of the race message on show
@@ -90,25 +96,35 @@ export default function App() {
     had.current = now
   }, [awards, friends])
 
-  function addUser(id: string, name: string, emoji: string, lastSeen: number) {
-    setUsers((prev) => {
-      const next = new Map(prev)
-      next.set(id, { id, name, emoji, lastSeen })
-      return next
-    })
-  }
-
-  function pushToast(user: { name: string; emoji: string }) {
-    const toast: Toast = { id: Date.now() + Math.random(), user }
+  function pushToast(user: Toast['user'], was?: string) {
+    const toast: Toast = { id: Date.now() + Math.random(), user, was }
     setToasts((prev) => [...prev.slice(-3), toast])
     setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== toast.id)), 4000)
+  }
+
+  // Every "I'm online" message carries the sender's name, and relays keep each person's
+  // newest one, so it is also how a new name reaches everybody, late joiners included.
+  function markOnline(ev: NostrPayload, joined: boolean) {
+    const id = ev.pubkey
+    const old = known.current.get(id)
+    if (old && ev.created_at < old.at) return // an older message from a slower relay
+    const name = String(ev.body.name ?? '').trim().slice(0, 24) || old?.name || '?'
+    const emoji = String(ev.body.emoji ?? '').slice(0, 8) || '🙂'
+    known.current.set(id, { name, emoji, at: ev.created_at })
+    if (old?.name !== name || old.emoji !== emoji) setPeople((prev) => new Map(prev).set(id, { name, emoji }))
+    // during backfill use the event's own timestamp (stale ones get pruned),
+    // after connect use the local receive time so clock skew can't drop a real user
+    const lastSeen = backfill.current ? ev.created_at : Math.floor(Date.now() / 1000)
+    setUsers((prev) => new Map(prev).set(id, { id, name, emoji, lastSeen }))
+    if (id === nostr.myPubkey || backfill.current) return
+    if (old && old.name !== name) pushToast({ name, emoji }, old.name)
+    else if (joined && ev.created_at > Date.now() / 1000 - 6) pushToast({ name, emoji })
   }
 
   function handleEvent(type: string, ev: NostrPayload) {
     if (seen.current.has(ev.id)) return
     seen.current.add(ev.id)
     const { body } = ev
-    const live = ev.created_at > Date.now() / 1000 - 6
     const age = Date.now() - ev.created_at * 1000
     // the quickest delivery seen so far is the best measure of someone's clock
     if (!backfill.current) clocks.current.set(ev.pubkey, Math.min(age, clocks.current.get(ev.pubkey) ?? Infinity))
@@ -123,15 +139,8 @@ export default function App() {
       raceStamp.current = ev.created_at
     }
 
-    if (type === 'join') {
-      // during backfill use the event's own timestamp (stale ones get pruned),
-      // after connect use the local receive time so clock skew can't drop a real user
-      const lastSeen = backfill.current ? ev.created_at : Math.floor(Date.now() / 1000)
-      addUser(ev.pubkey, body.name, body.emoji, lastSeen)
-      if (live && ev.pubkey !== nostr.myPubkey) pushToast({ name: body.name, emoji: body.emoji })
-    } else if (type === 'heartbeat') {
-      const lastSeen = backfill.current ? ev.created_at : Math.floor(Date.now() / 1000)
-      addUser(ev.pubkey, body.name, body.emoji, lastSeen)
+    if (type === 'join' || type === 'heartbeat') {
+      markOnline(ev, type === 'join')
     } else if (type === 'wheel_spin' || type === 'wheel_set') {
       setWheelEvents((prev) => [...prev, { ...entry, body: { ...body, type } }])
     } else if (type === 'race_preview') {
@@ -185,6 +194,13 @@ export default function App() {
     }
   }, [me])
 
+  // another tab of this browser is the same player: follow its name, or the two would fight over it
+  useEffect(() => {
+    const follow = (e: StorageEvent) => e.key === 'drp_user' && e.newValue && setMe(JSON.parse(e.newValue) as Me)
+    addEventListener('storage', follow)
+    return () => removeEventListener('storage', follow)
+  }, [])
+
   // drop users who have stopped heartbeating (lastSeen older than OFFLINE_AFTER)
   useEffect(() => {
     const OFFLINE_AFTER = 40 // two missed heartbeats and a bit
@@ -199,12 +215,13 @@ export default function App() {
     return () => clearInterval(t)
   }, [])
 
-  function join(name: string, emoji: string) {
+  /** Join the party, or change name or piece later on. */
+  function saveMe(name: string, emoji: string) {
     const u: Me = { id: nostr.myPubkey, name, emoji }
     localStorage.setItem('drp_user', JSON.stringify(u))
     setMe(u)
-    nostr.publish('join', u, nostr.PRESENCE_KIND)
-    // add self to user list locally via the local-emit of publish
+    nostr.publish(me ? 'heartbeat' : 'join', { name, emoji }, nostr.PRESENCE_KIND)
+    profile.current?.close()
   }
 
   function lineUpDucks(names: string[]) {
@@ -294,10 +311,14 @@ export default function App() {
             Party Tools
           </motion.h1>
           {me && (
-            <span className="hidden items-center gap-2.5 pr-2 text-lg font-bold md:flex">
+            <button
+              onClick={() => profile.current?.showModal()}
+              aria-label={t('Change your name, {name}', { name: me.name })}
+              className="hidden min-h-[2.9rem] items-center gap-2.5 rounded-full pr-2 text-lg font-bold decoration-2 underline-offset-4 hover:underline lg:flex"
+            >
               <span className="token h-10 w-10 text-2xl">{me.emoji}</span>
-              {me.name}
-            </span>
+              <span className="max-w-[14rem] truncate">{me.name}</span>
+            </button>
           )}
           <Button
             tone="table"
@@ -337,7 +358,7 @@ export default function App() {
               <Voting
                 vote={vote}
                 me={meProps}
-                users={users}
+                people={people}
                 onCreate={createPoll}
                 onVote={voteTopic}
                 onClose={closePoll}
@@ -350,7 +371,7 @@ export default function App() {
               <RoomCard />
             </motion.div>
             <motion.div {...rise(1)}>
-              <OnlineUsers users={users} />
+              <OnlineUsers users={users} onEdit={() => profile.current?.showModal()} />
             </motion.div>
           </div>
         </div>
@@ -379,7 +400,16 @@ export default function App() {
           {t('Close')}
         </Button>
       </Sheet>
-      {!me && <JoinModal onSubmit={join} />}
+      <Sheet ref={profile} label={t('Change name')}>
+        <h2 className="text-2xl">{t('Change name')}</h2>
+        <p className="mb-4 mt-1 text-soft">{t('Everyone in the room sees your new name right away, in running games too.')}</p>
+        {/* starts from the current name again after every change */}
+        {me && <ProfileForm key={me.name + me.emoji} start={me} submitLabel={t('Save')} onSubmit={saveMe} />}
+        <Button tone="plain" onClick={() => profile.current?.close()} className="mt-3 w-full">
+          {t('Cancel')}
+        </Button>
+      </Sheet>
+      {!me && <JoinModal onSubmit={saveMe} />}
     </div>
   )
 }

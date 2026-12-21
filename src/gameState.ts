@@ -49,7 +49,7 @@ const inStock = (left: number[]) => left.map((_, i) => i).filter((i) => left[i] 
 export function foldWheel(events: LogEvent[]): WheelGame {
   const fill = (items: WheelItem[]) => items.map((it) => it.count ?? Infinity)
   const g: WheelGame = { items: DEFAULT_WHEEL, left: fill(DEFAULT_WHEEL), slots: DEFAULT_WHEEL.map((_, i) => i), rotation: 0, spins: [] }
-  for (const { id, live, body } of [...events].sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))) {
+  for (const { id, pubkey, live, body } of [...events].sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1))) {
     if (body.type === 'wheel_set') {
       const items = cleanItems(body.items)
       if (!items) continue
@@ -65,7 +65,7 @@ export function foldWheel(events: LogEvent[]): WheelGame {
     const target = (360 - ((at + 0.5) / slots.length) * 360) % 360
     g.rotation += 1440 + target - (g.rotation % 360)
     const index = slots[at]
-    g.spins.push({ id, live, name: String(body.name ?? ''), emoji: String(body.emoji ?? ''), prize: g.items[index].label, index, slots, before: g.left })
+    g.spins.push({ id, by: pubkey, live, name: String(body.name ?? ''), emoji: String(body.emoji ?? ''), prize: g.items[index].label, index, slots, before: g.left })
     g.left = g.left.map((v, i) => (i === index ? v - 1 : v))
     g.slots = slots // a prize that just ran out leaves the wheel at the next spin
   }

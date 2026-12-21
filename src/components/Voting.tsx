@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Button, GameBox } from './ui'
-import type { VoteState, Me, User } from '../types'
+import type { People } from '../people'
+import type { VoteState, Me } from '../types'
 import { t } from '../i18n'
 
 export default function Voting({
   vote,
   me,
-  users,
+  people,
   onCreate,
   onVote,
   onClose,
@@ -15,7 +16,7 @@ export default function Voting({
 }: {
   vote: VoteState
   me: Me
-  users: Map<string, User>
+  people: People
   onCreate: (title: string, topics: string[]) => void
   onVote: (topic: string) => void
   onClose: () => void
@@ -34,7 +35,7 @@ export default function Voting({
   for (const [pubkey, topic] of votes) if (groups[topic]) groups[topic].push(pubkey)
   const total = poll ? votes.size : 0
   const myVote = poll ? votes.get(me.id) : null
-  const emojiOf = (pubkey: string) => users.get(pubkey)?.emoji || '🦆'
+  const emojiOf = (pubkey: string) => people.get(pubkey)?.emoji || '🦆'
 
   function create() {
     const answers = topics.split(',').map((x) => x.trim()).filter(Boolean)
@@ -135,7 +136,7 @@ export default function Voting({
                             key={pubkey}
                             initial={{ scale: 0 }}
                             animate={{ scale: 1 }}
-                            title={users.get(pubkey)?.name || 'participant'}
+                            title={people.get(pubkey)?.name || 'participant'}
                             className="token h-8 w-8 text-lg"
                           >
                             {emojiOf(pubkey)}

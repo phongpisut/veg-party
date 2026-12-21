@@ -3,7 +3,7 @@ import { myPubkey } from '../nostr'
 import type { User } from '../types'
 import { t } from '../i18n'
 
-export default function OnlineUsers({ users }: { users: Map<string, User> }) {
+export default function OnlineUsers({ users, onEdit }: { users: Map<string, User>; onEdit: () => void }) {
   const list = [...users.values()]
   return (
     <section className="box p-4 sm:p-5">
@@ -24,6 +24,11 @@ export default function OnlineUsers({ users }: { users: Map<string, User> }) {
               <span className="token h-8 w-8 text-lg">{u.emoji}</span>
               <span className="truncate font-bold">{u.name}</span>
               {u.id === myPubkey && <span className="text-sm text-soft">{t('you')}</span>}
+              {u.id === myPubkey && (
+                <button onClick={onEdit} className="chip -my-1.5 -mr-3.5 min-h-11 !px-4 whitespace-nowrap !bg-corn !text-[#2a1b00]">
+                  {t('Change name')}
+                </button>
+              )}
             </motion.li>
           ))}
         </AnimatePresence>

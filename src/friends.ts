@@ -61,6 +61,7 @@ export interface FriendGame {
   hostName: string
   questions: string[] // ids
   names: string[] // people from the room who fill {a} and {b}
+  nameIds: string[]
   players: Player[]
   phase: 'answering' | 'playing' | 'done'
   deck: Card[]
@@ -75,10 +76,10 @@ export interface FriendGame {
 const text = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max)
 
 /** What the host sends to open a game: five random questions, and two names for the silly ones. */
-export function dealQuestions(room: string[]): { questions: string[]; names: string[] } {
-  const names = shuffled([...new Set(room)], Math.random).slice(0, 2)
-  const usable = QUESTIONS.filter((q) => names.length === 2 || !q.text.includes('{'))
-  return { questions: shuffled(usable, Math.random).slice(0, PER_GAME).map((q) => q.id), names }
+export function dealQuestions(room: { id: string; name: string }[]): { questions: string[]; names: string[]; nameIds: string[] } {
+  const two = shuffled(room.filter((p, i) => room.findIndex((x) => x.name === p.name) === i), Math.random).slice(0, 2)
+  const usable = QUESTIONS.filter((q) => two.length === 2 || !q.text.includes('{'))
+  return { questions: shuffled(usable, Math.random).slice(0, PER_GAME).map((q) => q.id), names: two.map((p) => p.name), nameIds: two.map((p) => p.id) }
 }
 
 // Same idea as the other games: everyone replays one list of actions, ordered by the sender's ts.
@@ -95,6 +96,7 @@ export function foldFriends(events: LogEvent[]): FriendGame | null {
         hostName: text(b.hostName, 24),
         questions: questions.slice(0, PER_GAME),
         names: Array.isArray(b.names) ? b.names.slice(0, 2).map((n: unknown) => text(n, 24)) : [],
+        nameIds: Array.isArray(b.nameIds) ? b.nameIds.slice(0, 2).map((n: unknown) => text(n, 64)) : [],
         players: [],
         phase: 'answering',
         deck: [],

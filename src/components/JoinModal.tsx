@@ -1,18 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { motion } from 'framer-motion'
-import { Button, EMOJIS } from './ui'
+import { EMOJIS } from './ui'
+import ProfileForm from './ProfileForm'
 import LangToggle from './LangToggle'
 import { t } from '../i18n'
 
 export default function JoinModal({ onSubmit }: { onSubmit: (name: string, emoji: string) => void }) {
-  const [name, setName] = useState('')
-  const [emoji, setEmoji] = useState('🦆')
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
-    if (!name.trim()) return
-    onSubmit(name.trim(), emoji)
-  }
+  const [emoji, setEmoji] = useState(EMOJIS[0])
 
   return (
     <motion.div className="fixed inset-0 z-50 overflow-y-auto bg-[rgba(3,12,9,0.8)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -28,39 +22,9 @@ export default function JoinModal({ onSubmit }: { onSubmit: (name: string, emoji
             </div>
             <LangToggle className="ml-auto" />
           </header>
-          <form onSubmit={submit} className="space-y-5 p-5 sm:p-6">
-            <label className="block font-bold">
-              {t('Your name')}
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t('e.g. Sunny')}
-                maxLength={20}
-                className="field mt-1.5 w-full px-4"
-              />
-            </label>
-            <fieldset>
-              <legend className="font-bold">{t('Pick your piece')}</legend>
-              <div className="mt-2 grid grid-cols-4 gap-2 min-[400px]:grid-cols-8">
-                {EMOJIS.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => setEmoji(em)}
-                    aria-pressed={emoji === em}
-                    className={`grid h-11 place-items-center rounded-xl text-2xl ${
-                      emoji === em ? 'bg-corn shadow-[0_3px_0_var(--corn-edge)]' : 'bg-inset hover:bg-line'
-                    }`}
-                  >
-                    {em}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <Button disabled={!name.trim()} className="w-full">
-              {t('Join the Party')}
-            </Button>
-          </form>
+          <div className="p-5 sm:p-6">
+            <ProfileForm submitLabel={t('Join the Party')} onSubmit={onSubmit} onEmoji={setEmoji} />
+          </div>
         </motion.div>
       </div>
     </motion.div>

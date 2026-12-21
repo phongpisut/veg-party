@@ -29,6 +29,7 @@ export interface LogEvent {
 
 export interface WheelSpin {
   id: string
+  by: string // who spun
   name: string
   emoji: string
   live: boolean
@@ -72,6 +73,7 @@ export interface VoteState {
 export interface Toast {
   id: number
   user: { name: string; emoji: string }
+  was?: string // the old name, when someone changed it
 }
 
 export interface Me {

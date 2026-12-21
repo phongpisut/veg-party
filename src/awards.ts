@@ -26,6 +26,7 @@ export const MAX_AWARDS = 24
 const STALE_MS = 10 * 60 * 1000 // someone else may start over once a show has sat untouched this long
 
 export interface Nominee {
+  id?: string // someone from the room; names the host typed have none
   name: string
   emoji: string
 }
@@ -57,7 +58,7 @@ export function foldAwards(events: LogEvent[]): AwardShow | null {
     if (b.act === 'create') {
       if (s && s.phase !== 'done' && pubkey !== s.hostId && ts - s.lastTs < STALE_MS) continue
       if (!Array.isArray(b.people) || !Array.isArray(b.awards)) continue
-      const people: Nominee[] = b.people.slice(0, MAX_PEOPLE).map((p: any) => ({ name: text(p?.name, 24), emoji: text(p?.emoji, 8) || '🙂' }))
+      const people: Nominee[] = b.people.slice(0, MAX_PEOPLE).map((p: any) => ({ ...(p?.id && { id: text(p.id, 64) }), name: text(p?.name, 24), emoji: text(p?.emoji, 8) || '🙂' }))
       const awards: Award[] = b.awards.slice(0, MAX_AWARDS).map((a: any) => ({ id: text(a?.id, 12), label: text(a?.label, 48) }))
       if (people.length < 2 || !awards.length) continue
       s = {

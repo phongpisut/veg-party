@@ -50,6 +50,8 @@ Nostr is just an append-only pub/sub, so raw event streams don't give you
   late joiner has to replay (game moves, wheel spins, votes, calendar notes) uses the
   regular kind `7331`, which relays store in full. "I'm online" pings (`31338`) and
   races (`31339`) use kinds where relays keep only each person's latest message.
+- **Names**: those pings carry each person's current name, and games look it up there
+  (`src/people.ts`), so a rename shows everywhere, even in games already running.
 - **Lost signal**: a message no relay has confirmed is kept and sent again, and a phone
   that reconnects fetches the whole room again, page by page if it's long.
 - **Only the *input* is sent**, not the animation state.

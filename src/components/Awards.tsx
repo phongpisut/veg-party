@@ -112,7 +112,7 @@ function Setup({ users, onCreate, onCancel }: { users: Map<string, User>; onCrea
   const [own, setOwn] = useState<string[]>([])
   const [label, setLabel] = useState('')
 
-  const people = [...[...users.values()].filter((u) => !out.includes(u.id)), ...guests].slice(0, MAX_PEOPLE)
+  const people: Nominee[] = [...[...users.values()].filter((u) => !out.includes(u.id)), ...guests].slice(0, MAX_PEOPLE)
   const awards: Award[] = [
     ...PRESETS.filter((p) => picked.includes(p.id)).map((p) => ({ id: p.id, label: '' })),
     ...own.map((o) => ({ id: '', label: o })),
@@ -243,7 +243,7 @@ function Setup({ users, onCreate, onCancel }: { users: Map<string, User>; onCrea
             {t('Cancel')}
           </Button>
         )}
-        <Button disabled={!ready} onClick={() => onCreate(people.map(({ name, emoji }) => ({ name, emoji })), awards)}>
+        <Button disabled={!ready} onClick={() => onCreate(people.map(({ id, name, emoji }) => ({ id, name, emoji })), awards)}>
           {t('Open the voting')}
         </Button>
       </Bar>

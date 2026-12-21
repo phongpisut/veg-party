@@ -79,7 +79,7 @@ export default function FriendsPage({
     setForm('')
   }, [game?.gameId])
 
-  const create = () => onAct('create', { gameId: `${me.id.slice(0, 8)}-${Date.now()}`, hostName: me.name, ...dealQuestions([...users.values()].map((u) => u.name)) })
+  const create = () => onAct('create', { gameId: `${me.id.slice(0, 8)}-${Date.now()}`, hostName: me.name, ...dealQuestions([...users.values()]) })
   const joined = !!game && !!playerOf(game, me.id)
   // when the game starts under someone who is still typing, let them finish and join late
   const writing =

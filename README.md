@@ -33,7 +33,8 @@ hears about it instantly.
 - **Party Awards** — a full-screen awards night. The host picks who can win (everyone
   in the room, plus names typed by hand) and which of 16 ready-made or home-made awards
   to give. Everyone gets a notice, votes once per award, and when all votes are in the
-  host reveals the winners one by one, ending with a summary. Equal votes share the award.
+  host reveals the winners one by one. The summary shows how many votes each person got in
+  every category and who cast them; the host can hide the voters. Equal votes share the award.
 - **Wheel of Fortune** — spin and everyone lands on the **same segment**,
   announced only after the wheel stops. Give a prize a number (3 Gems, 2 Stars) and
   it leaves the wheel once they're all won.

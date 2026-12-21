@@ -83,8 +83,8 @@ export default function AwardsPage({
   const stage = !!show && show.phase === 'stage'
   useEffect(() => setAgain(false), [show?.showId])
 
-  function create(people: Nominee[], awards: Award[]) {
-    onAct('create', { showId: `${me.id.slice(0, 8)}-${Date.now()}`, hostName: me.name, people, awards })
+  function create(people: Nominee[], awards: Award[], hideVoters: boolean) {
+    onAct('create', { showId: `${me.id.slice(0, 8)}-${Date.now()}`, hostName: me.name, people, awards, hideVoters })
   }
 
   return (
@@ -104,13 +104,14 @@ export default function AwardsPage({
 
 // ---------------------------------------------------------------- setting up
 
-function Setup({ users, onCreate, onCancel }: { users: Map<string, User>; onCreate: (p: Nominee[], a: Award[]) => void; onCancel?: () => void }) {
+function Setup({ users, onCreate, onCancel }: { users: Map<string, User>; onCreate: (p: Nominee[], a: Award[], hideVoters: boolean) => void; onCancel?: () => void }) {
   const [out, setOut] = useState<string[]>([]) // people in the room the host left out; newcomers are in by default
   const [guests, setGuests] = useState<Nominee[]>([])
   const [name, setName] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   const [own, setOwn] = useState<string[]>([])
   const [label, setLabel] = useState('')
+  const [hideVoters, setHideVoters] = useState(false)
 
   const people: Nominee[] = [...[...users.values()].filter((u) => !out.includes(u.id)), ...guests].slice(0, MAX_PEOPLE)
   const awards: Award[] = [
@@ -233,6 +234,16 @@ function Setup({ users, onCreate, onCancel }: { users: Map<string, User>; onCrea
             </label>
           </form>
         </section>
+
+        <section className="box p-4 sm:p-6">
+          <label className="flex min-h-11 cursor-pointer items-center gap-3">
+            <input type="checkbox" checked={hideVoters} onChange={(e) => setHideVoters(e.target.checked)} className="h-6 w-6 shrink-0 accent-[color:var(--leaf)]" />
+            <span>
+              <span className="block text-lg font-bold leading-tight">{t('Hide who voted')}</span>
+              <span className="mt-0.5 block text-soft">{t('The summary still counts the votes, without voters’ names and icons.')}</span>
+            </span>
+          </label>
+        </section>
       </div>
       <Bar>
         <span className="mr-auto font-bold">
@@ -243,7 +254,7 @@ function Setup({ users, onCreate, onCancel }: { users: Map<string, User>; onCrea
             {t('Cancel')}
           </Button>
         )}
-        <Button disabled={!ready} onClick={() => onCreate(people.map(({ id, name, emoji }) => ({ id, name, emoji })), awards)}>
+        <Button disabled={!ready} onClick={() => onCreate(people.map(({ id, name, emoji }) => ({ id, name, emoji })), awards, hideVoters)}>
           {t('Open the voting')}
         </Button>
       </Bar>
@@ -337,6 +348,7 @@ function Ballot({ show, me, users, onAct }: { show: AwardShow; me: Me; users: Ma
                   <>
                     <h2 className="text-3xl leading-tight">{t('Check your votes')}</h2>
                     <p className="mt-1 text-soft">{t('Tap one to change it.')}</p>
+                    <p className="mt-1 font-bold">{show.hideVoters ? `🙈 ${t('Your name stays hidden in the summary.')}` : `👀 ${t('The summary will show who you voted for.')}`}</p>
                     <ul className="mt-4 space-y-2">
                       {show.awards.map((a, i) => {
                         const { icon, name } = awardText(a)
@@ -379,7 +391,7 @@ function Ballot({ show, me, users, onAct }: { show: AwardShow; me: Me; users: Ma
               tone="leaf"
               disabled={!complete}
               onClick={() => {
-                onAct('ballot', { picks })
+                onAct('ballot', { picks, name: me.name, emoji: me.emoji })
                 setEditing(false)
               }}
               className="w-full !min-h-[3.4rem] text-xl sm:w-auto sm:!px-10"
@@ -492,14 +504,72 @@ function Stage({ show, isHost, onNext }: { show: AwardShow; isHost: boolean; onN
 
 // ---------------------------------------------------------------- the summary
 
+const voteCount = (n: number) => (n === 1 ? t('1 vote') : t('{n} votes', { n }))
+
+type Result = Nominee & { total: number; won: number; rows: { icon: string; name: string; votes: number; won: boolean; voters: Nominee[] }[] }
+
+/** One person's evening: every category they got votes in, the ones they won first. */
+function ResultCard({ p, top }: { p: Result; top?: boolean }) {
+  return (
+    <>
+      <div className={`flex items-center gap-3 p-3.5 ${top ? 'bg-corn text-[#2a1b00]' : 'border-b-2 border-line'}`}>
+        <span className="relative">
+          <span className="token h-14 w-14 text-3xl">{p.emoji}</span>
+          {top && <span className="absolute -left-2 -top-3 -rotate-[24deg] text-2xl">👑</span>}
+        </span>
+        <span className="min-w-0">
+          <span className="font-display block truncate text-2xl leading-normal">{p.name}</span>
+          <span className="block font-bold">
+            {p.won > 0 && `${p.won === 1 ? t('1 award') : t('{n} awards', { n: p.won })} · `}
+            {voteCount(p.total)}
+          </span>
+        </span>
+      </div>
+      <ul className="space-y-1 p-3.5">
+        {p.rows.map((a, k) => (
+          <li key={k} className="py-1">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl leading-none">{a.icon}</span>
+              <span className={`min-w-0 flex-1 leading-snug [overflow-wrap:anywhere] ${a.won ? 'font-bold' : 'text-soft'}`}>{a.name}</span>
+              <span className={`shrink-0 ${a.won ? 'font-bold' : 'text-soft'}`}>
+                {a.won && '🏆 '}
+                {voteCount(a.votes)}
+              </span>
+            </div>
+            {a.voters.length > 0 && (
+              <ul aria-label={t('Voted by')} className="mt-1.5 flex flex-wrap gap-1.5 pl-9">
+                {a.voters.map((v) => (
+                  <li key={v.id} className="flex max-w-full items-center gap-1.5 rounded-full bg-inset py-0.5 pl-0.5 pr-2.5 text-sm">
+                    <span className="token h-7 w-7 text-base">{v.emoji}</span>
+                    <span className="truncate">{v.name}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 function Summary({ show, open, isHost, onAgain, onAct }: { show: AwardShow; open: boolean; isHost: boolean; onAgain: () => void; onAct: Act }) {
   const results = show.awards.map((a, i) => ({ ...awardText(a), ...winnersOf(show, i) }))
-  const haul = show.people
-    .map((p, i) => ({ ...p, won: results.filter((r) => r.winners.includes(i)) }))
-    .sort((a, b) => b.won.length - a.won.length)
-  const winners = haul.filter((p) => p.won.length)
-  const others = haul.filter((p) => !p.won.length)
-  const most = winners[0]?.won.length
+  const votersOf = (award: number, person: number) =>
+    show.hideVoters ? [] : Object.entries(show.ballots).flatMap(([id, picks]) => (picks[award] === person ? [show.voters[id]] : []))
+  const everyone: Result[] = show.people
+    .map((p, i) => {
+      const rows = results
+        .map((r, a) => ({ icon: r.icon, name: r.name, votes: r.tally[i], won: r.winners.includes(i), voters: votersOf(a, i) }))
+        .filter((r) => r.votes)
+        .sort((a, b) => Number(b.won) - Number(a.won) || b.votes - a.votes)
+      return { ...p, rows, won: rows.filter((r) => r.won).length, total: rows.reduce((n, r) => n + r.votes, 0) }
+    })
+    .sort((a, b) => b.won - a.won || b.total - a.total)
+  const winners = everyone.filter((p) => p.won)
+  const close = everyone.filter((p) => !p.won && p.total) // got votes, but never the most
+  const others = everyone.filter((p) => !p.total)
+  const most = winners[0]?.won
 
   return (
     <>
@@ -513,32 +583,25 @@ function Summary({ show, open, isHost, onAgain, onAct }: { show: AwardShow; open
         <ul className="grid items-start gap-4 sm:grid-cols-2">
           {winners.map((p, i) => (
             <motion.li key={i} initial={show.live ? { y: 40, opacity: 0 } : false} animate={{ y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 180, damping: 18, delay: i * 0.12 }} className="box overflow-hidden">
-              <div className={`flex items-center gap-3 p-3.5 ${p.won.length === most ? 'bg-corn text-[#2a1b00]' : 'border-b-2 border-line'}`}>
-                <span className="relative">
-                  <span className="token h-14 w-14 text-3xl">{p.emoji}</span>
-                  {p.won.length === most && <span className="absolute -left-2 -top-3 -rotate-[24deg] text-2xl">👑</span>}
-                </span>
-                <span className="min-w-0">
-                  <span className="font-display block truncate text-2xl leading-normal">{p.name}</span>
-                  <span className="block font-bold">{p.won.length === 1 ? t('1 award') : t('{n} awards', { n: p.won.length })}</span>
-                </span>
-              </div>
-              <ul className="space-y-1 p-3.5">
-                {p.won.map((a, k) => (
-                  <li key={k} className="flex items-center gap-3 py-1">
-                    <span className="text-2xl leading-none">{a.icon}</span>
-                    <span className="min-w-0 flex-1 font-bold leading-snug [overflow-wrap:anywhere]">{a.name}</span>
-                    <span className="shrink-0 text-sm text-soft">{a.votes === 1 ? t('1 vote') : t('{n} votes', { n: a.votes })}</span>
-                  </li>
-                ))}
-              </ul>
+              <ResultCard p={p} top={p.won === most} />
             </motion.li>
           ))}
         </ul>
+        {close.length + others.length > 0 && (
+          <h3 className="mb-3 mt-7 text-center text-2xl leading-tight text-[color:var(--on-table)]">{t('No trophy, still loved')} 💛</h3>
+        )}
+        {close.length > 0 && (
+          <ul className="grid items-start gap-4 sm:grid-cols-2">
+            {close.map((p, i) => (
+              <li key={i} className="box overflow-hidden">
+                <ResultCard p={p} />
+              </li>
+            ))}
+          </ul>
+        )}
         {others.length > 0 && (
           <section className="box mt-4 p-4">
-            <h3 className="text-xl leading-tight">{t('No trophy, still loved')} 💛</h3>
-            <ul className="mt-2.5 flex flex-wrap gap-2">
+            <ul className="flex flex-wrap gap-2">
               {others.map((p, i) => (
                 <li key={i} className="flex max-w-full items-center gap-2 rounded-full bg-inset py-1.5 pl-1.5 pr-3.5">
                   <span className="token h-8 w-8 text-lg">{p.emoji}</span>

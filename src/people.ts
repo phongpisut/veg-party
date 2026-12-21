@@ -18,7 +18,12 @@ const host = <T extends { hostId: string | null; hostName: string }>(g: T, peopl
 })
 
 export const nameGuess = (g: GuessGame | null, people: People) => g && { ...host(g, people), seats: g.seats.map((s) => now(s, people)) }
-export const nameAwards = (s: AwardShow | null, people: People) => s && { ...host(s, people), people: s.people.map((p) => now(p, people)) }
+export const nameAwards = (s: AwardShow | null, people: People) =>
+  s && {
+    ...host(s, people),
+    people: s.people.map((p) => now(p, people)),
+    voters: Object.fromEntries(Object.entries(s.voters).map(([id, p]) => [id, now(p, people)])),
+  }
 export const nameFriends = (g: FriendGame | null, people: People) =>
   g && { ...host(g, people), players: g.players.map((p) => now(p, people)), names: g.names.map((n, i) => people.get(g.nameIds[i])?.name ?? n) }
 export const nameWheel = (w: WheelGame, people: People): WheelGame => ({ ...w, spins: w.spins.map((s) => ({ ...s, ...people.get(s.by) })) })

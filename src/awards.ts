@@ -43,6 +43,9 @@ export interface AwardShow {
   awards: Award[]
   /** voter -> index into people, one per award */
   ballots: Record<string, number[]>
+  /** who sent each ballot, by the same key */
+  voters: Record<string, Nominee>
+  hideVoters: boolean // the summary shows vote counts but not who cast them
   phase: 'voting' | 'stage' | 'done'
   step: number // award on stage
   live: boolean // the current step began while we were watching, so play the drumroll
@@ -68,6 +71,8 @@ export function foldAwards(events: LogEvent[]): AwardShow | null {
         people,
         awards,
         ballots: {},
+        voters: {},
+        hideVoters: b.hideVoters !== false, // shows from before this choice never named anyone
         phase: 'voting',
         step: 0,
         live,
@@ -82,6 +87,7 @@ export function foldAwards(events: LogEvent[]): AwardShow | null {
       if (s.phase !== 'voting' || !Array.isArray(b.picks) || b.picks.length !== s.awards.length) continue
       if (!b.picks.every((p: unknown) => Number.isInteger(p) && Number(p) >= 0 && Number(p) < max)) continue
       s.ballots[pubkey] = b.picks
+      s.voters[pubkey] = { id: pubkey, name: text(b.name, 24), emoji: text(b.emoji, 8) || '🙂' }
     } else if (b.act === 'start' && isHost && s.phase === 'voting') {
       s.phase = 'stage'
       s.live = live
@@ -99,11 +105,11 @@ export function foldAwards(events: LogEvent[]): AwardShow | null {
   return s
 }
 
-/** Who won an award. Equal votes share it. */
-export function winnersOf(show: AwardShow, award: number): { winners: number[]; votes: number; total: number } {
+/** Who won an award, and how many votes each person got for it. Equal votes share it. */
+export function winnersOf(show: AwardShow, award: number): { winners: number[]; votes: number; total: number; tally: number[] } {
   const tally = show.people.map(() => 0)
   const ballots = Object.values(show.ballots)
   for (const picks of ballots) tally[picks[award]]++
   const votes = Math.max(...tally)
-  return { winners: votes ? tally.flatMap((v, i) => (v === votes ? [i] : [])) : [], votes, total: ballots.length }
+  return { winners: votes ? tally.flatMap((v, i) => (v === votes ? [i] : [])) : [], votes, total: ballots.length, tally }
 }
